@@ -3,8 +3,11 @@ import { useRecorderStore } from './store';
 import type { TrackedMouseEvent } from './types';
 
 /**
- * Core hook that manages screen capture, recording, and mouse tracking.
- * Uses getDisplayMedia + MediaRecorder + pointer event listeners.
+ * Core hook — screen capture, MediaRecorder, mouse tracking.
+ *
+ * Mouse coordinates are tracked relative to the live <video> preview element
+ * (normalized 0‑1), so they match perfectly with the captured content regardless
+ * of whether a tab, window or full screen is being shared.
  */
 export function useScreenRecorder() {
   const store = useRecorderStore;
@@ -15,134 +18,133 @@ export function useScreenRecorder() {
   const mouseEventsRef = useRef<TrackedMouseEvent[]>([]);
   const timerRef = useRef<number>(0);
   const durationRef = useRef(0);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  /* ─── Mouse tracking handlers ─── */
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    if (!startTimeRef.current) return;
-    mouseEventsRef.current.push({
-      x: e.screenX / screen.width,
-      y: e.screenY / screen.height,
-      timestamp: performance.now() - startTimeRef.current,
-      type: 'move',
-    });
+  /** Attach the live‑preview <video> so we can compute relative coords */
+  const setPreviewVideo = useCallback((el: HTMLVideoElement | null) => {
+    previewVideoRef.current = el;
   }, []);
 
-  const handleMouseClick = useCallback((e: MouseEvent) => {
-    if (!startTimeRef.current) return;
-    mouseEventsRef.current.push({
-      x: e.screenX / screen.width,
-      y: e.screenY / screen.height,
-      timestamp: performance.now() - startTimeRef.current,
-      type: 'click',
-    });
-  }, []);
+  /* ── Pointer tracking relative to video preview ── */
+  const trackPointer = useCallback(
+    (e: PointerEvent, type: 'move' | 'click') => {
+      if (!startTimeRef.current) return;
+      const vid = previewVideoRef.current;
+      if (!vid) return;
+      const rect = vid.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) return; // small tolerance
+      mouseEventsRef.current.push({
+        x: Math.max(0, Math.min(1, x)),
+        y: Math.max(0, Math.min(1, y)),
+        timestamp: performance.now() - startTimeRef.current,
+        type,
+      });
+    },
+    [],
+  );
 
-  /* ─── Start screen capture ─── */
+  const onPointerMove = useCallback(
+    (e: PointerEvent) => trackPointer(e, 'move'),
+    [trackPointer],
+  );
+  const onPointerDown = useCallback(
+    (e: PointerEvent) => trackPointer(e, 'click'),
+    [trackPointer],
+  );
+
+  /* ── Start screen capture ── */
   const startCapture = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 30 },
+        video: { frameRate: { ideal: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: true,
       });
       streamRef.current = stream;
-
-      const videoTrack = stream.getVideoTracks()[0];
-      const settings = videoTrack.getSettings();
-      store.getState().setVideoDimensions(
-        settings.width || 1920,
-        settings.height || 1080,
-      );
-
-      // Handle user clicking browser "Stop sharing"
-      videoTrack.addEventListener('ended', () => {
-        const phase = store.getState().phase;
-        if (phase === 'recording' || phase === 'paused') {
-          stopRecording();
-        } else {
-          cancelCapture();
-        }
+      const track = stream.getVideoTracks()[0];
+      const s = track.getSettings();
+      store.getState().setVideoDimensions(s.width || 1920, s.height || 1080);
+      track.addEventListener('ended', () => {
+        const ph = store.getState().phase;
+        if (ph === 'recording' || ph === 'paused') stopRecording();
+        else cancelCapture();
       });
-
       store.getState().setPhase('preview');
       return stream;
     } catch {
-      console.warn('Screen capture cancelled or denied');
       return null;
     }
   }, []);
 
-  /* ─── Choose best supported mime type ─── */
-  const pickMimeType = () => {
-    const candidates = [
+  const pickMime = () => {
+    for (const m of [
+      'video/webm;codecs=vp9,opus',
       'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
+      'video/webm;codecs=vp8,opus',
       'video/webm',
-    ];
-    for (const mime of candidates) {
-      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    ]) {
+      if (MediaRecorder.isTypeSupported(m)) return m;
     }
     return '';
   };
 
-  /* ─── Start recording ─── */
+  /* ── Start recording ── */
   const startRecording = useCallback(() => {
     const stream = streamRef.current;
     if (!stream) return;
-
     chunksRef.current = [];
     mouseEventsRef.current = [];
     durationRef.current = 0;
 
-    const mimeType = pickMimeType();
-    const mediaRecorder = new MediaRecorder(stream, {
-      ...(mimeType ? { mimeType } : {}),
-      videoBitsPerSecond: 5_000_000,
+    const mime = pickMime();
+    const mr = new MediaRecorder(stream, {
+      ...(mime ? { mimeType: mime } : {}),
+      videoBitsPerSecond: 8_000_000,
     });
+    mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+    mr.onstop = () => {
+      const blob = new Blob(chunksRef.current, { type: mime || 'video/webm' });
+      const st = store.getState();
+      st.setRecordedBlob(blob);
+      st.setMouseEvents(mouseEventsRef.current);
+      st.setDuration(durationRef.current);
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunksRef.current.push(e.data);
+      // Auto-detect click zoom keyframes
+      const clicks = mouseEventsRef.current.filter((ev) => ev.type === 'click');
+      const cfg = st.config;
+      const gap = cfg.zoomInDuration + cfg.holdDuration + cfg.zoomOutDuration;
+      const unique: typeof clicks = [];
+      for (const c of clicks) {
+        if (!unique.length || c.timestamp - unique[unique.length - 1].timestamp >= gap) unique.push(c);
+      }
+      st.setZoomKeyframes(
+        unique.map((c, i) => ({
+          id: `auto-${i}`,
+          time: Math.max(0, c.timestamp - cfg.zoomInDuration * 0.25),
+          x: c.x,
+          y: c.y,
+          zoomLevel: cfg.defaultZoomLevel,
+          zoomInDuration: cfg.zoomInDuration,
+          holdDuration: cfg.holdDuration,
+          zoomOutDuration: cfg.zoomOutDuration,
+        })),
+      );
+      st.setPhase('editing');
     };
 
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: mimeType || 'video/webm' });
-      const state = store.getState();
-      state.setRecordedBlob(blob);
-      state.setMouseEvents(mouseEventsRef.current);
-      state.setDuration(durationRef.current);
-
-      // Auto-generate zoom keyframes from detected clicks
-      const clicks = mouseEventsRef.current.filter((e) => e.type === 'click');
-      const config = state.config;
-      const keyframes = clicks.map((click, i) => ({
-        id: `auto-${i}`,
-        time: click.timestamp,
-        x: click.x,
-        y: click.y,
-        zoomLevel: config.defaultZoomLevel,
-        zoomInDuration: config.zoomInDuration,
-        holdDuration: config.holdDuration,
-        zoomOutDuration: config.zoomOutDuration,
-      }));
-      state.setZoomKeyframes(keyframes);
-      state.setPhase('editing');
-    };
-
-    // Track mouse
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('click', handleMouseClick);
-
-    // Timer
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerdown', onPointerDown);
     startTimeRef.current = performance.now();
     timerRef.current = window.setInterval(() => {
       durationRef.current = performance.now() - startTimeRef.current;
-    }, 100);
-
-    mediaRecorder.start(100);
-    recorderRef.current = mediaRecorder;
+    }, 50);
+    mr.start(100);
+    recorderRef.current = mr;
     store.getState().setPhase('recording');
-  }, [handleMouseMove, handleMouseClick]);
+  }, [onPointerMove, onPointerDown]);
 
-  /* ─── Pause ─── */
   const pauseRecording = useCallback(() => {
     if (recorderRef.current?.state === 'recording') {
       recorderRef.current.pause();
@@ -150,7 +152,6 @@ export function useScreenRecorder() {
     }
   }, []);
 
-  /* ─── Resume ─── */
   const resumeRecording = useCallback(() => {
     if (recorderRef.current?.state === 'paused') {
       recorderRef.current.resume();
@@ -158,41 +159,34 @@ export function useScreenRecorder() {
     }
   }, []);
 
-  /* ─── Stop recording ─── */
   const stopRecording = useCallback(() => {
-    window.removeEventListener('mousemove', handleMouseMove);
-    window.removeEventListener('click', handleMouseClick);
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerdown', onPointerDown);
     clearInterval(timerRef.current);
     durationRef.current = performance.now() - startTimeRef.current;
-
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-
-    // Stop all tracks
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-  }, [handleMouseMove, handleMouseClick]);
+  }, [onPointerMove, onPointerDown]);
 
-  /* ─── Cancel without recording ─── */
   const cancelCapture = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     store.getState().setPhase('idle');
   }, []);
 
-  /* ─── Cleanup on unmount ─── */
   useEffect(() => {
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('click', handleMouseClick);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerdown', onPointerDown);
       clearInterval(timerRef.current);
     };
-  }, [handleMouseMove, handleMouseClick]);
+  }, [onPointerMove, onPointerDown]);
 
   return {
     streamRef,
+    setPreviewVideo,
     startCapture,
     startRecording,
     pauseRecording,

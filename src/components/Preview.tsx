@@ -5,7 +5,7 @@ import WatermarkOverlay from './WatermarkOverlay';
 import { SIZE_PRESETS } from '../types';
 
 export default function Preview() {
-  const { image, canvas, window: win, text, watermark } = useAppStore();
+  const { image, canvas, window: win, text, watermark, updateWindow } = useAppStore();
 
   const background =
     canvas.backgroundType === 'gradient'
@@ -88,6 +88,10 @@ export default function Preview() {
               alignment={win.alignment}
               insetShadow={win.insetShadow}
               browserUrl={win.browserUrl}
+              windowTitle={win.windowTitle}
+              imageOffsetX={win.imageOffsetX}
+              imageOffsetY={win.imageOffsetY}
+              onImageOffsetChange={(x, y) => updateWindow({ imageOffsetX: x, imageOffsetY: y })}
             />
           </div>
         )}
@@ -132,5 +136,4 @@ export default function Preview() {
     </div>
   );
 }
-  );
-}
+  

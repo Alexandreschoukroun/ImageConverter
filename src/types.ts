@@ -58,6 +58,9 @@ export interface WindowConfig {
   alignment: ImageAlignment;
   insetShadow: boolean;
   browserUrl: string;
+  windowTitle: string;
+  imageOffsetX: number;
+  imageOffsetY: number;
 }
 
 export interface AppState {
@@ -138,6 +141,9 @@ export const DEFAULT_STATE: AppState = {
     alignment: 'center',
     insetShadow: false,
     browserUrl: 'https://yourapp.com',
+    windowTitle: 'Screenshot',
+    imageOffsetX: 0,
+    imageOffsetY: 0,
   },
   text: {
     title: '',

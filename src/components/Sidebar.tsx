@@ -290,6 +290,20 @@ export default function Sidebar() {
             </div>
           )}
 
+          {/* Window Title */}
+          {win.style !== 'none' && (
+            <div className="space-y-1">
+              <label className="text-xs text-dark-200">Window title</label>
+              <input
+                type="text"
+                value={win.windowTitle}
+                onChange={(e) => updateWindow({ windowTitle: e.target.value })}
+                placeholder="My App"
+                className="w-full px-3 py-1.5 text-xs bg-dark-700 border border-dark-500 rounded-lg text-dark-100 placeholder:text-dark-400 focus:outline-none focus:border-accent-500"
+              />
+            </div>
+          )}
+
           <Slider
             label="Border Radius"
             value={win.borderRadius}
@@ -313,6 +327,42 @@ export default function Sidebar() {
             onChange={(v) => updateWindow({ imageScale: v })}
             suffix="%"
           />
+
+          {/* Image position offset */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs text-dark-200">Image Position</label>
+              {(win.imageOffsetX !== 0 || win.imageOffsetY !== 0) && (
+                <button
+                  onClick={() => updateWindow({ imageOffsetX: 0, imageOffsetY: 0 })}
+                  className="text-[10px] text-accent-400 hover:text-accent-300 transition-colors"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <p className="text-[10px] text-dark-400">Drag the image in the preview to reposition</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-dark-400 w-3">X</span>
+                <input
+                  type="number"
+                  value={Math.round(win.imageOffsetX)}
+                  onChange={(e) => updateWindow({ imageOffsetX: Number(e.target.value) })}
+                  className="w-full px-2 py-1 text-xs bg-dark-700 border border-dark-500 rounded text-dark-100 focus:outline-none focus:border-accent-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-dark-400 w-3">Y</span>
+                <input
+                  type="number"
+                  value={Math.round(win.imageOffsetY)}
+                  onChange={(e) => updateWindow({ imageOffsetY: Number(e.target.value) })}
+                  className="w-full px-2 py-1 text-xs bg-dark-700 border border-dark-500 rounded text-dark-100 focus:outline-none focus:border-accent-500"
+                />
+              </div>
+            </div>
+          </div>
           <div className="space-y-2">
             <label className="text-xs text-dark-200">Alignment</label>
             <PillSelect

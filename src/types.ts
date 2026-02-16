@@ -61,6 +61,8 @@ export interface WindowConfig {
   windowTitle: string;
   imageOffsetX: number;
   imageOffsetY: number;
+  frameOffsetX: number;
+  frameOffsetY: number;
 }
 
 export interface AppState {
@@ -144,6 +146,8 @@ export const DEFAULT_STATE: AppState = {
     windowTitle: 'Screenshot',
     imageOffsetX: 0,
     imageOffsetY: 0,
+    frameOffsetX: 0,
+    frameOffsetY: 0,
   },
   text: {
     title: '',

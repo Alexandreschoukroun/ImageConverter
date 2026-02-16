@@ -341,7 +341,7 @@ export default function Sidebar() {
                 </button>
               )}
             </div>
-            <p className="text-[10px] text-dark-400">Drag the image in the preview to reposition</p>
+            <p className="text-[10px] text-dark-400">Drag the image area to reposition</p>
             <div className="grid grid-cols-2 gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-dark-400 w-3">X</span>
@@ -358,6 +358,42 @@ export default function Sidebar() {
                   type="number"
                   value={Math.round(win.imageOffsetY)}
                   onChange={(e) => updateWindow({ imageOffsetY: Number(e.target.value) })}
+                  className="w-full px-2 py-1 text-xs bg-dark-700 border border-dark-500 rounded text-dark-100 focus:outline-none focus:border-accent-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Frame position offset */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs text-dark-200">Frame Position</label>
+              {(win.frameOffsetX !== 0 || win.frameOffsetY !== 0) && (
+                <button
+                  onClick={() => updateWindow({ frameOffsetX: 0, frameOffsetY: 0 })}
+                  className="text-[10px] text-accent-400 hover:text-accent-300 transition-colors"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <p className="text-[10px] text-dark-400">Drag the title bar to move the window</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-dark-400 w-3">X</span>
+                <input
+                  type="number"
+                  value={Math.round(win.frameOffsetX)}
+                  onChange={(e) => updateWindow({ frameOffsetX: Number(e.target.value) })}
+                  className="w-full px-2 py-1 text-xs bg-dark-700 border border-dark-500 rounded text-dark-100 focus:outline-none focus:border-accent-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-dark-400 w-3">Y</span>
+                <input
+                  type="number"
+                  value={Math.round(win.frameOffsetY)}
+                  onChange={(e) => updateWindow({ frameOffsetY: Number(e.target.value) })}
                   className="w-full px-2 py-1 text-xs bg-dark-700 border border-dark-500 rounded text-dark-100 focus:outline-none focus:border-accent-500"
                 />
               </div>

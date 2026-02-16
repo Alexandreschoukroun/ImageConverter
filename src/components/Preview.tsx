@@ -1,3 +1,4 @@
+import { useRef, useCallback } from 'react';
 import { useAppStore } from '../store';
 import WindowFrame from './WindowFrame';
 import PatternOverlay from './PatternOverlay';
@@ -6,6 +7,38 @@ import { SIZE_PRESETS } from '../types';
 
 export default function Preview() {
   const { image, canvas, window: win, text, watermark, updateWindow } = useAppStore();
+
+  // Frame drag state
+  const isDraggingFrame = useRef(false);
+  const frameDragStart = useRef({ x: 0, y: 0 });
+  const frameOffsetStart = useRef({ x: 0, y: 0 });
+
+  const handleFramePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      isDraggingFrame.current = true;
+      frameDragStart.current = { x: e.clientX, y: e.clientY };
+      frameOffsetStart.current = { x: win.frameOffsetX, y: win.frameOffsetY };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    [win.frameOffsetX, win.frameOffsetY],
+  );
+
+  const handleFramePointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      if (!isDraggingFrame.current) return;
+      const dx = e.clientX - frameDragStart.current.x;
+      const dy = e.clientY - frameDragStart.current.y;
+      updateWindow({
+        frameOffsetX: frameOffsetStart.current.x + dx,
+        frameOffsetY: frameOffsetStart.current.y + dy,
+      });
+    },
+    [updateWindow],
+  );
+
+  const handleFramePointerUp = useCallback(() => {
+    isDraggingFrame.current = false;
+  }, []);
 
   const background =
     canvas.backgroundType === 'gradient'
@@ -76,7 +109,17 @@ export default function Preview() {
 
         {/* Window Frame with Image */}
         {image && (
-          <div className="relative z-10">
+          <div
+            className="relative z-10"
+            style={{
+              transform: `translate(${win.frameOffsetX}px, ${win.frameOffsetY}px)`,
+              cursor: 'grab',
+            }}
+            onPointerDown={handleFramePointerDown}
+            onPointerMove={handleFramePointerMove}
+            onPointerUp={handleFramePointerUp}
+            onPointerCancel={handleFramePointerUp}
+          >
             <WindowFrame
               style={win.style}
               borderRadius={win.borderRadius}

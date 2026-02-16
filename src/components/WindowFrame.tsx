@@ -117,6 +117,7 @@ export default function WindowFrame({
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!onImageOffsetChange) return;
+      e.stopPropagation(); // prevent frame drag
       isDragging.current = true;
       dragStart.current = { x: e.clientX, y: e.clientY };
       offsetStart.current = { x: imageOffsetX, y: imageOffsetY };
